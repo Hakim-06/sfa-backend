@@ -1,0 +1,10 @@
+const express = require('express');
+const router = express.Router();
+const { getCommandes, getCommande, createCommande, updateStatut } = require('../controllers/commande.controller');
+const { authenticate, authorize } = require('../middleware/auth.middleware');
+router.use(authenticate);
+router.get('/', getCommandes);
+router.get('/:id', getCommande);
+router.post('/', createCommande);
+router.patch('/:id/statut', authorize('ADMIN','MANAGER'), updateStatut);
+module.exports = router;

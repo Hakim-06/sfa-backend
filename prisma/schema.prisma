@@ -1,0 +1,250 @@
+// ============================================
+// SFA PRO — Schéma Base de Données (Prisma)
+// ============================================
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ─── UTILISATEURS ───────────────────────────────
+model User {
+  id          Int       @id @default(autoincrement())
+  matricule   String    @unique           // ex: "V-0042"
+  email       String    @unique
+  password    String                      // bcrypt hash
+  nom         String
+  prenom      String
+  telephone   String?
+  role        Role      @default(COMMERCIAL)
+  actif       Boolean   @default(true)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  // Relations
+  zone        Zone?     @relation(fields: [zoneId], references: [id])
+  zoneId      Int?
+  manager     User?     @relation("ManagerSousVendeurs", fields: [managerId], references: [id])
+  managerId   Int?
+  sousVendeurs User[]   @relation("ManagerSousVendeurs")
+
+  visites     Visite[]
+  commandes   Commande[]
+  objectifs   Objectif[]
+
+  @@map("users")
+}
+
+enum Role {
+  ADMIN
+  MANAGER
+  COMMERCIAL
+}
+
+// ─── ZONES ──────────────────────────────────────
+model Zone {
+  id       Int     @id @default(autoincrement())
+  nom      String  @unique              // ex: "Casablanca-Est"
+  ville    String                       // ex: "Casablanca"
+  actif    Boolean @default(true)
+
+  users    User[]
+  clients  Client[]
+
+  @@map("zones")
+}
+
+// ─── CLIENTS ────────────────────────────────────
+model Client {
+  id              Int       @id @default(autoincrement())
+  nom             String
+  type            TypeClient
+  adresse         String?
+  ville           String
+  telephone       String?
+  contact         String?               // nom du gérant/contact
+  email           String?
+  latitude        Float?                // GPS
+  longitude       Float?
+  frequenceVisite FrequenceVisite @default(HEBDO)
+  caObjectif      Float?               // objectif CA mensuel MAD
+  actif           Boolean   @default(true)
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  zone     Zone?    @relation(fields: [zoneId], references: [id])
+  zoneId   Int?
+
+  visites  Visite[]
+  commandes Commande[]
+
+  @@map("clients")
+}
+
+enum TypeClient {
+  GMS          // Grande et Moyenne Surface
+  SUPERETTE
+  EPICERIE
+  GROSSISTE
+  RESTAURANT
+}
+
+enum FrequenceVisite {
+  QUOTIDIEN
+  HEBDO
+  BI_HEBDO
+  MENSUEL
+}
+
+// ─── VISITES ────────────────────────────────────
+model Visite {
+  id              Int       @id @default(autoincrement())
+  dateVisite      DateTime  @default(now())
+  checkIn         DateTime?              // heure check-in
+  checkOut        DateTime?             // heure check-out
+  dureeMinutes    Int?
+  latitudeCheckIn Float?
+  longitudeCheckIn Float?
+  typeVisite      TypeVisite @default(VENTE)
+  resultat        ResultatVisite?
+  notes           String?
+  statut          StatutVisite @default(PLANIFIEE)
+  createdAt       DateTime  @default(now())
+
+  commercial  User     @relation(fields: [commercialId], references: [id])
+  commercialId Int
+  client      Client   @relation(fields: [clientId], references: [id])
+  clientId    Int
+  commande    Commande?
+
+  @@map("visites")
+}
+
+enum TypeVisite {
+  VENTE
+  MERCHANDISING
+  PROSPECTION
+  RECLAMATION
+  RECOUVREMENT
+}
+
+enum ResultatVisite {
+  COMMANDE_PRISE
+  SANS_COMMANDE
+  CLIENT_ABSENT
+  REVISITE
+  REFUS
+}
+
+enum StatutVisite {
+  PLANIFIEE
+  EN_COURS
+  TERMINEE
+  ANNULEE
+}
+
+// ─── PRODUITS ───────────────────────────────────
+model Produit {
+  id          Int      @id @default(autoincrement())
+  code        String   @unique          // ex: "LC001"
+  nom         String
+  description String?
+  categorie   String
+  unite       String                    // ex: "Carton (12)"
+  prixHT      Float
+  tauxTVA     Float    @default(20)    // pourcentage
+  stockActuel Int      @default(0)
+  stockSeuil  Int      @default(0)     // seuil alerte
+  actif       Boolean  @default(true)
+  createdAt   DateTime @default(now())
+
+  lignesCommande LigneCommande[]
+  mouvementsStock MouvementStock[]
+
+  @@map("produits")
+}
+
+// ─── COMMANDES ──────────────────────────────────
+model Commande {
+  id           Int       @id @default(autoincrement())
+  numero       String    @unique        // ex: "CMD-2401"
+  dateLivSouhaitee DateTime?
+  statut       StatutCommande @default(EN_ATTENTE)
+  notes        String?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  commercial   User     @relation(fields: [commercialId], references: [id])
+  commercialId Int
+  client       Client   @relation(fields: [clientId], references: [id])
+  clientId     Int
+  visite       Visite?  @relation(fields: [visiteId], references: [id])
+  visiteId     Int?     @unique
+
+  lignes       LigneCommande[]
+
+  @@map("commandes")
+}
+
+enum StatutCommande {
+  EN_ATTENTE
+  VALIDEE
+  EN_LIVRAISON
+  LIVREE
+  ANNULEE
+}
+
+model LigneCommande {
+  id         Int     @id @default(autoincrement())
+  quantite   Int
+  prixUnitaireHT Float
+  tauxTVA    Float   @default(20)
+
+  commande   Commande @relation(fields: [commandeId], references: [id], onDelete: Cascade)
+  commandeId Int
+  produit    Produit  @relation(fields: [produitId], references: [id])
+  produitId  Int
+
+  @@map("lignes_commande")
+}
+
+// ─── STOCK ──────────────────────────────────────
+model MouvementStock {
+  id         Int              @id @default(autoincrement())
+  type       TypeMouvement
+  quantite   Int
+  motif      String?
+  createdAt  DateTime         @default(now())
+
+  produit    Produit @relation(fields: [produitId], references: [id])
+  produitId  Int
+
+  @@map("mouvements_stock")
+}
+
+enum TypeMouvement {
+  ENTREE
+  SORTIE
+  AJUSTEMENT
+}
+
+// ─── OBJECTIFS ──────────────────────────────────
+model Objectif {
+  id              Int      @id @default(autoincrement())
+  periode         String                // ex: "2025-01"
+  caObjectif      Float
+  nbVisitesObj    Int
+  dnObjectif      Float?               // distribution numérique %
+  nvxClientsObj   Int?
+  createdAt       DateTime @default(now())
+
+  commercial      User     @relation(fields: [commercialId], references: [id])
+  commercialId    Int
+
+  @@unique([commercialId, periode])
+  @@map("objectifs")
+}

@@ -1,0 +1,10 @@
+const express = require('express');
+const router = express.Router();
+const { getStats, getCaMensuel, getTopVendeurs, getActivites } = require('../controllers/dashboard.controller');
+const { authenticate, authorize } = require('../middleware/auth.middleware');
+router.use(authenticate);
+router.get('/stats',        getStats);
+router.get('/ca-mensuel',   getCaMensuel);
+router.get('/top-vendeurs', authorize('ADMIN','MANAGER'), getTopVendeurs);
+router.get('/activites',    getActivites);
+module.exports = router;
